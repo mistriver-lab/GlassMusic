@@ -1,0 +1,185 @@
+import XCTest
+@testable import GlassMusic
+
+// MARK: - Null-tolerance regression tests
+//
+// Spotube v6.2.0 crashed with JsonDecodingException when Spotify returned
+// biography.text = null for an artist. Every test below proves GlassMusic
+// parses the same null-heavy payloads without crashing.
+
+final class GlassMusicTests: XCTestCase {
+
+    // MARK: Spotify null fields
+
+    func testSpotifyArtistWithNullBiographyParses() throws {
+        let json = """
+        {
+          "data": {
+            "artistUnion": {
+              "profile": {
+                "biography": { "text": null, "type": "BIOGRAPHY" }
+              }
+            }
+          }
+        }
+        """
+        struct Wrapper: Decodable {
+            struct Data: Decodable {
+                var artistUnion: SpotifyArtist.Union?
+                init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    artistUnion = try c.decodeIfPresent(SpotifyArtist.Union.self, forKey: .artistUnion)
+                }
+                enum CodingKeys: String, CodingKey { case artistUnion }
+            }
+            var data: Data?
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                data = try c.decodeIfPresent(Data.self, forKey: .data)
+            }
+            enum CodingKeys: String, CodingKey { case data }
+        }
+        let decoded = try JSONDecoder().decode(Wrapper.self, from: Data(json.utf8))
+        XCTAssertNil(decoded.data?.artistUnion?.profile?.biography?.text)
+        XCTAssertEqual(decoded.data?.artistUnion?.profile?.biography?.type, "BIOGRAPHY")
+    }
+
+    func testSpotifyTrackWithNullFieldsParses() throws {
+        let json = """
+        {
+          "id": "abc123",
+          "name": "Test Song",
+          "artists": null,
+          "album": { "id": null, "name": null, "images": null, "artists": null },
+          "duration_ms": null,
+          "preview_url": null,
+          "explicit": null,
+          "popularity": null
+        }
+        """
+        let track = try JSONDecoder().decode(SpotifyTrack.self, from: Data(json.utf8))
+        XCTAssertEqual(track.id, "abc123")
+        XCTAssertEqual(track.name, "Test Song")
+        XCTAssertNil(track.artists)
+        XCTAssertNil(track.durationMs)
+        XCTAssertNil(track.previewURL)
+        XCTAssertFalse(track.explicit)
+        let appTrack = track.asTrack()
+        XCTAssertEqual(appTrack.displayTitle, "Test Song")
+        XCTAssertEqual(appTrack.displayArtist, "Unknown Artist")
+        XCTAssertNil(appTrack.artworkURL)
+    }
+
+    func testSpotifyPlaylistWithNullDescriptionAndImagesParses() throws {
+        let json = """
+        {
+          "id": "pl1",
+          "name": "Discover Weekly",
+          "description": null,
+          "images": null,
+          "tracks": { "total": null },
+          "owner": null
+        }
+        """
+        let playlist = try JSONDecoder().decode(SpotifyPlaylist.self, from: Data(json.utf8))
+        XCTAssertEqual(playlist.name, "Discover Weekly")
+        XCTAssertNil(playlist.description)
+        XCTAssertNil(playlist.images)
+        XCTAssertNil(playlist.trackCount)
+        XCTAssertNil(playlist.ownerName)
+    }
+
+    func testSpotifyTrackMissingKeysEntirelyParses() throws {
+        let json = "{}"
+        let track = try JSONDecoder().decode(SpotifyTrack.self, from: Data(json.utf8))
+        XCTAssertEqual(track.id, "")
+        XCTAssertEqual(track.asTrack().displayTitle, "Unknown Track")
+    }
+
+    // MARK: LRC parser
+
+    func testLRCParserHandlesMalformedLines() throws {
+        let lrc = """
+        [offset:+500]
+        [00:01.00]Hello
+        this line has no timestamp
+        [bad timestamp]
+        [00:05.00]
+        [00:10.00]World
+        [ti:Some Title]
+        """
+        let lines = LyricParser.parse(lrc)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].text, "Hello")
+        XCTAssertEqual(lines[0].time, 1.5, accuracy: 0.001)
+        XCTAssertEqual(lines[1].text, "World")
+        XCTAssertEqual(lines[1].time, 10.5, accuracy: 0.001)
+    }
+
+    func testLRCParserMultipleTimestampsOnOneLine() throws {
+        let lines = LyricParser.parse("[00:01.00][00:05.00]Chorus")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].time, 1.0, accuracy: 0.001)
+        XCTAssertEqual(lines[1].time, 5.0, accuracy: 0.001)
+        XCTAssertEqual(lines[0].text, "Chorus")
+        XCTAssertEqual(lines[1].text, "Chorus")
+    }
+
+    func testLRCParserEmptyAndNilInput() throws {
+        XCTAssertTrue(LyricParser.parse(nil).isEmpty)
+        XCTAssertTrue(LyricParser.parse("").isEmpty)
+        XCTAssertTrue(LyricParser.parse("[ti:Only metadata]").isEmpty)
+    }
+
+    func testLyricsLineAtTime() throws {
+        let lines = LyricParser.parse("[00:00.00]A\n[00:05.00]B\n[00:10.00]C")
+        XCTAssertEqual(LyricParser.lineIndex(at: 0, in: lines), 0)
+        XCTAssertEqual(LyricParser.lineIndex(at: 7, in: lines), 1)
+        XCTAssertEqual(LyricParser.lineIndex(at: 12, in: lines), 2)
+        XCTAssertNil(LyricParser.lineIndex(at: 3, in: []))
+    }
+
+    func testPlainLyricsFallback() throws {
+        let lines = LyricParser.parsePlain("line one\n\nline two")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].time, -1)
+        XCTAssertEqual(lines[1].text, "line two")
+    }
+
+    // MARK: Audio source selection (AVPlayer cannot play Opus/WebM)
+
+    func testPipedStreamSelectionPrefersM4AOverOpus() throws {
+        let json = """
+        {
+          "audioStreams": [
+            { "url": "https://example.com/opus.webm", "format": "WEBM", "mimeType": "audio/webm; codecs=opus", "bitrate": 160000 },
+            { "url": "https://example.com/aac128.m4a", "format": "M4A", "mimeType": "audio/mp4", "bitrate": 128000 },
+            { "url": "https://example.com/aac256.m4a", "format": "M4A", "mimeType": "audio/mp4", "bitrate": 256000 }
+          ]
+        }
+        """
+        let response = try JSONDecoder().decode(PipedStreamsResponse.self, from: Data(json.utf8))
+        let best = AudioService.bestMP4AudioURL(from: response.audioStreams)
+        XCTAssertEqual(best?.absoluteString, "https://example.com/aac256.m4a")
+    }
+
+    func testPipedStreamSelectionReturnsNilWhenOnlyOpus() throws {
+        let json = """
+        { "audioStreams": [
+            { "url": "https://example.com/opus.webm", "format": "WEBM", "mimeType": "audio/webm; codecs=opus", "bitrate": 160000 }
+        ] }
+        """
+        let response = try JSONDecoder().decode(PipedStreamsResponse.self, from: Data(json.utf8))
+        XCTAssertNil(AudioService.bestMP4AudioURL(from: response.audioStreams))
+    }
+
+    // MARK: Demo library
+
+    func testDemoTracksExistAndHaveAudioURLs() throws {
+        XCTAssertEqual(DemoLibrary.tracks.count, 3)
+        for track in DemoLibrary.tracks {
+            XCTAssertFalse(track.title.isEmpty)
+            XCTAssertNotNil(track.directAudioURL)
+        }
+    }
+}

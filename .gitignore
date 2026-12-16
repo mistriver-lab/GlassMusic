@@ -1,0 +1,8 @@
+.pytest_cache/
+__pycache__/
+*.pyc
+build/
+Payload/
+*.ipa
+GlassMusic.xcodeproj/
+.DS_Store
