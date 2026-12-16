@@ -42,3 +42,15 @@ to the player (that was Spotube's silent "stuck at 00:00" failure).
   simulator XCTest, unsigned Release IPA → artifact
   `GlassMusic-unsigned-ipa` (30 days).
 - Local preflight: `python3 scripts/glassmusic_preflight.py`
+  (on Gongban use `python`, not `python3` — verified PASS 2026-12-16).
+
+## CI status (2026-12-16)
+- Local commit `119939e` (22 files) done; GitHub repo
+  `mistriver-lab/GlassMusic` (private) created; remote `origin` configured.
+- Push NOT yet done: the sandboxed MuseLink exec session blocks git's
+  subprocesses (`sh.exe: couldn't create signal pipe, Win32 error 5`) and
+  Windows schannel has no credentials there, so `git push` fails from
+  this session. Run this once from a normal PowerShell on Gongban:
+  `cd C:\Users\21920\Desktop\GlassMusic; git push -u origin main`
+  CI then builds the unsigned IPA automatically; watch it with
+  `gh run watch` or at https://github.com/mistriver-lab/GlassMusic/actions
