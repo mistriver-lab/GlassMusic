@@ -128,6 +128,15 @@ struct SpotifyAlbum: Decodable {
     }
 
     enum CodingKeys: String, CodingKey { case id, name, images, artists }
+
+    var artworkURL: URL? {
+        guard let images else { return nil }
+        let sorted = images.compactMap { img -> (Int, URL)? in
+            guard let s = img.url, let u = URL(string: s) else { return nil }
+            return (img.width ?? 0, u)
+        }.sorted { $0.0 > $1.0 }
+        return sorted.first?.1
+    }
 }
 
 struct SpotifyTrack: Decodable {
