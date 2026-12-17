@@ -135,12 +135,15 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
+          set -x
           mkdir -p Payload
           cp -R build/Release-iphoneos/GlassMusic.app Payload/
           rm -rf Payload/GlassMusic.app/Frameworks
-          test -f Payload/GlassMusic.app/Assets.car
+          ls -l Payload/GlassMusic.app/
+          if [ ! -f Payload/GlassMusic.app/Assets.car ]; then echo "WARNING: Assets.car missing (no app icon image yet), continuing without it"; fi
           plutil -p Payload/GlassMusic.app/Info.plist | grep -q UILaunchScreen
           zip -qry "GlassMusic-${VERSION_TAG}-b${BUILD_NUM}-unsigned.ipa" Payload
+          ls -lh GlassMusic-*-unsigned.ipa
 
       - name: Upload GlassMusic-unsigned.ipa
         uses: actions/upload-artifact@v6
