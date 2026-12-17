@@ -20,9 +20,9 @@ struct LyricsView: View {
                         Image(systemName: "text.quote")
                             .font(.largeTitle)
                             .foregroundStyle(.secondary)
-                        Text("No lyrics found for this track.")
+                        Text("这首歌没有找到歌词。")
                             .foregroundStyle(.secondary)
-                        Text("Playback is unaffected.")
+                        Text("不影响播放。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -62,14 +62,14 @@ struct LyricsView: View {
                     }
                 }
             }
-            .navigationTitle(player.lyricsSynced ? "Lyrics" : "Lyrics (unsynced)")
+            .navigationTitle(player.lyricsSynced ? "歌词" : "歌词（未同步）")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
 
     private var offsetRow: some View {
         HStack(spacing: 16) {
-            Text("Sync offset")
+            Text("同步偏移")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             Spacer()

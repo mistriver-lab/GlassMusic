@@ -30,6 +30,13 @@ struct TrackRow: View {
 struct ArtworkView: View {
     let url: URL?
     let size: CGFloat
+    var cornerRadius: CGFloat?
+
+    init(url: URL?, size: CGFloat, cornerRadius: CGFloat? = nil) {
+        self.url = url
+        self.size = size
+        self.cornerRadius = cornerRadius
+    }
 
     var body: some View {
         Group {
@@ -47,7 +54,7 @@ struct ArtworkView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.18))
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius ?? size * 0.18))
     }
 
     private var fallback: some View {
@@ -99,7 +106,7 @@ struct HomeView: View {
                 }
                 .padding(.vertical)
             }
-            .navigationTitle("Home")
+            .navigationTitle("首页")
             .task { await load() }
             .refreshable { await load() }
             .sheet(item: $expandedPlaylist) { playlist in
@@ -108,18 +115,29 @@ struct HomeView: View {
         }
     }
 
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        if hour < 12 {
+            return "早上好"
+        } else if hour < 18 {
+            return "下午好"
+        } else {
+            return "晚上好"
+        }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Good evening")
+            Text(greeting)
                 .font(.title2.bold())
             if let name = spotify.userProfile?.displayName, !name.isEmpty {
                 Text(name)
                     .foregroundStyle(.secondary)
             } else if spotify.isLoggedIn {
-                Text("Signed in to Spotify")
+                Text("已登录 Spotify")
                     .foregroundStyle(.secondary)
             } else {
-                Text("Demo mode — no login needed")
+                Text("演示模式，无需登录")
                     .foregroundStyle(.secondary)
             }
         }
@@ -128,20 +146,20 @@ struct HomeView: View {
 
     private var loginCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Spotify recommendations, free audio")
+            Text("Spotify 推荐，免费听歌")
                 .font(.headline)
-            Text("Connect Spotify to get Discover Weekly, Daily Mix and your liked songs. Audio plays from free sources (Piped / YouTube / NetEase) — no Premium needed.")
+            Text("连接 Spotify 后可以看到每日推荐、每日混音和你喜欢的歌曲，音频来自免费音源（Piped / YouTube / NetEase），不需要 Premium。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if SpotifyConfig.isConfigured {
-                Button("Connect Spotify") {
+                Button("连接 Spotify") {
                     if let url = spotify.authorizationURL() {
                         openURL(url)
                     }
                 }
                 .buttonStyle(.borderedProminent)
             } else {
-                Text("Set your Spotify Client ID first — see README.md.")
+                Text("请先设置 Spotify Client ID，详见 README.md。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -153,11 +171,11 @@ struct HomeView: View {
 
     private var madeForYouSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Made For You")
+            Text("为你推荐")
                 .font(.headline)
                 .padding(.horizontal)
             if madeForYou.isEmpty {
-                Text(spotify.isLoggedIn ? "No Discover Weekly / Daily Mix found in your playlists yet." : "Sign in to Spotify to see Discover Weekly and Daily Mix here.")
+                Text(spotify.isLoggedIn ? "还没有找到每日推荐 / 每日混音。" : "登录 Spotify 后，这里会显示每日推荐和每日混音。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
@@ -175,7 +193,7 @@ struct HomeView: View {
                                         .lineLimit(1)
                                         .frame(width: 140, alignment: .leading)
                                     if let count = playlist.trackCount {
-                                        Text("\(count) tracks")
+                                        Text("\(count) 首歌曲")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -192,11 +210,11 @@ struct HomeView: View {
 
     private var likedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Liked Songs")
+            Text("喜欢的歌曲")
                 .font(.headline)
                 .padding(.horizontal)
             if liked.isEmpty {
-                Text(spotify.isLoggedIn ? "You have no liked songs yet, or they failed to load." : "Sign in to Spotify to see your liked songs.")
+                Text(spotify.isLoggedIn ? "还没有喜欢的歌曲，或加载失败。" : "登录 Spotify 后，这里会显示你喜欢的歌曲。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
@@ -216,7 +234,7 @@ struct HomeView: View {
 
     private var demoSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Demo Tracks — plays without login")
+            Text("演示歌曲（无需登录）")
                 .font(.headline)
                 .padding(.horizontal)
             ForEach(DemoLibrary.tracks) { track in
@@ -258,9 +276,9 @@ private struct PlaylistSheet: View {
         NavigationStack {
             Group {
                 if isLoading {
-                    ProgressView("Loading tracks…")
+                    ProgressView("正在加载歌曲…")
                 } else if tracks.isEmpty {
-                    Text("No tracks in this playlist, or loading failed.")
+                    Text("这个播放列表里没有歌曲，或加载失败。")
                         .foregroundStyle(.secondary)
                 } else {
                     List(tracks) { track in
@@ -280,7 +298,7 @@ private struct PlaylistSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("关闭") { dismiss() }
                 }
             }
         }

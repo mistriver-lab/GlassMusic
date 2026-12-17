@@ -1,4 +1,13 @@
+import AVKit
+import MediaPlayer
 import SwiftUI
+
+// Apple Music 粉色，用于随机 / 循环的激活态和迷你播放器的进度条。
+// 注意：绝不在 .foregroundStyle 里写 .accentColor（那曾导致 CI 崩溃），
+// 永远写 Color.appleMusicPink 或 Color.white 这类完整写法。
+extension Color {
+    static let appleMusicPink = Color(red: 0.98, green: 0.18, blue: 0.28)
+}
 
 // MARK: - Mini player (bottom bar, tap to expand)
 
@@ -26,6 +35,15 @@ struct MiniPlayerView: View {
                     } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                             .font(.title3)
+                            .foregroundStyle(Color.white)
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        player.next()
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.title3)
+                            .foregroundStyle(Color.white)
                     }
                     .buttonStyle(.plain)
                 }
@@ -35,7 +53,7 @@ struct MiniPlayerView: View {
                 .overlay(alignment: .bottom) {
                     GeometryReader { geo in
                         Rectangle()
-                            .fill(Color.accentColor)
+                            .fill(Color.appleMusicPink)
                             .frame(width: geo.size.width * progressFraction, height: 2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -53,7 +71,7 @@ struct MiniPlayerView: View {
     }
 }
 
-// MARK: - Full player (Apple Music style)
+// MARK: - Full player (Apple Music iOS 26)
 
 struct FullPlayerView: View {
     let namespace: Namespace.ID
@@ -64,155 +82,282 @@ struct FullPlayerView: View {
     @State private var showQueue = false
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            ZStack {
-                Color.black.ignoresSafeArea()
-                if let url = player.currentTrack?.artworkURL {
-                    AsyncImage(url: url) { phase in
-                        if case .success(let image) = phase {
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .blur(radius: 80)
-                                .opacity(0.55)
-                                .scaleEffect(1.4)
+        GeometryReader { geo in
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                ZStack {
+                    // 模糊封面铺满背景，不是纯黑。
+                    if let url = player.currentTrack?.artworkURL {
+                        AsyncImage(url: url) { phase in
+                            if case .success(let image) = phase {
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                                    .blur(radius: 80)
+                                    .scaleEffect(1.4)
+                            }
                         }
-                    }
-                    .ignoresSafeArea()
-                }
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.55)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-
-                VStack(spacing: 20) {
-                    HStack {
-                        Button(action: onCollapse) {
-                            Image(systemName: "chevron.down")
-                                .font(.title3.bold())
-                                .padding(10)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                        Spacer()
-                        Text(player.currentTrack?.album ?? "Now Playing")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            showQueue = true
-                        } label: {
-                            Image(systemName: "list.bullet")
-                                .font(.title3)
-                                .padding(10)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                    }
-
-                    Spacer()
-
-                    ArtworkView(url: player.currentTrack?.artworkURL, size: 300)
-                        .shadow(radius: 24)
-
-                    VStack(spacing: 4) {
-                        Text(player.currentTrack?.displayTitle ?? "")
-                            .font(.title2.bold())
-                            .lineLimit(1)
-                        Text(player.currentTrack?.displayArtist ?? "")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    VStack(spacing: 6) {
-                        Slider(
-                            value: Binding(
-                                get: { player.currentTime() },
-                                set: { player.seek(to: $0) }
-                            ),
-                            in: 0...max(player.duration, 1)
+                        .ignoresSafeArea()
+                    } else {
+                        LinearGradient(
+                            colors: [Color(red: 0.16, green: 0.16, blue: 0.20), Color.black],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                        HStack {
-                            Text(player.currentTime().mmss)
-                            Spacer()
-                            Text(player.duration.mmss)
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                        .ignoresSafeArea()
                     }
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
 
-                    if player.isResolving {
-                        ProgressView("Resolving audio…")
+                    VStack(spacing: 18) {
+                        topBar
+                        Spacer().frame(height: 4)
+                        artwork(width: geo.size.width - 48)
+                        titleRow
+                        progressSection
+                        statusSection
+                        controlsRow
+                        volumeRow
+                        bottomRow
+                        Spacer()
                     }
-                    if let error = player.resolveError {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .multilineTextAlignment(.center)
-                    }
-                    if let source = player.resolvedSource {
-                        Text("Audio via \(source.rawValue)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    HStack(spacing: 36) {
-                        Button {
-                            player.shuffleEnabled.toggle()
-                        } label: {
-                            Image(systemName: "shuffle")
-                                .font(.title3)
-                                .foregroundStyle(player.shuffleEnabled ? Color.accentColor : Color.primary)
-                        }
-                        Button { player.previous() } label: {
-                            Image(systemName: "backward.fill")
-                                .font(.largeTitle)
-                        }
-                        Button { player.playPause() } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 44))
-                                .frame(width: 84, height: 84)
-                                .background(.ultraThinMaterial, in: Circle())
-                        }
-                        Button { player.next() } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.largeTitle)
-                        }
-                        Button { player.cycleRepeat() } label: {
-                            Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                                .font(.title3)
-                                .foregroundStyle(player.repeatMode == .off ? Color.primary : Color.accentColor)
-                        }
-                    }
-
-                    Button {
-                        showLyrics = true
-                    } label: {
-                        Label("Lyrics", systemImage: "text.quote")
-                            .font(.headline)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: Capsule())
-                    }
-
-                    Spacer()
+                    .padding(.horizontal, 24)
+                    .padding(.top, geo.safeAreaInsets.top + 8)
+                    .padding(.bottom, geo.safeAreaInsets.bottom + 8)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
-                .padding(.bottom, 32)
-            }
-            .sheet(isPresented: $showLyrics) {
-                LyricsView()
-            }
-            .sheet(isPresented: $showQueue) {
-                QueueSheet()
+                .sheet(isPresented: $showLyrics) {
+                    LyricsView()
+                }
+                .sheet(isPresented: $showQueue) {
+                    QueueSheet()
+                }
             }
         }
     }
+
+    // MARK: Top bar — 顶栏，专辑名居中，左右是玻璃圆按钮
+
+    private var topBar: some View {
+        HStack {
+            Button(action: onCollapse) {
+                Image(systemName: "chevron.down")
+                    .font(.title3.bold())
+                    .foregroundStyle(Color.white)
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            Spacer()
+            Button {
+                showQueue = true
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.title3)
+                    .foregroundStyle(Color.white)
+                    .padding(10)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+        }
+        .overlay(alignment: .center) {
+            Text(albumTitle)
+                .font(.subheadline)
+                .foregroundStyle(Color.white.opacity(0.7))
+                .lineLimit(1)
+                .padding(.horizontal, 56)
+        }
+    }
+
+    private var albumTitle: String {
+        let album = player.currentTrack?.album ?? ""
+        return album.isEmpty ? "正在播放" : album
+    }
+
+    // MARK: Artwork — 宽 = 屏幕宽 − 48，圆角 12
+
+    private func artwork(width: CGFloat) -> some View {
+        ArtworkView(
+            url: player.currentTrack?.artworkURL,
+            size: width,
+            cornerRadius: 12
+        )
+        .shadow(color: Color.black.opacity(0.5), radius: 24, x: 0, y: 8)
+    }
+
+    // MARK: Title / artist — 左对齐，右侧 "…" 按钮
+
+    private var titleRow: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(player.currentTrack?.displayTitle ?? "")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                Text(player.currentTrack?.displayArtist ?? "")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                // 歌曲更多操作（后续接分享 / 加入歌单等），先占位。
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.title3)
+                    .foregroundStyle(Color.white)
+            }
+        }
+    }
+
+    // MARK: Progress — 已播时间在左，剩余时间带减号在右
+
+    private var progressSection: some View {
+        VStack(spacing: 6) {
+            Slider(
+                value: Binding(
+                    get: { player.currentTime() },
+                    set: { player.seek(to: $0) }
+                ),
+                in: 0...max(player.duration, 1)
+            )
+            .tint(Color.white)
+            HStack {
+                Text(player.currentTime().mmss)
+                Spacer()
+                Text(remainingText)
+            }
+            .font(.caption)
+            .foregroundStyle(Color.white.opacity(0.7))
+            .monospacedDigit()
+        }
+    }
+
+    private var remainingText: String {
+        let duration = player.duration
+        guard duration > 0 else { return "-0:00" }
+        let remaining = max(duration - player.currentTime(), 0)
+        return "-" + remaining.mmss
+    }
+
+    // MARK: Loading / error — 中文
+
+    private var statusSection: some View {
+        Group {
+            if player.isResolving {
+                ProgressView("正在加载音频…")
+                    .tint(Color.white)
+                    .foregroundStyle(Color.white.opacity(0.8))
+            } else if let error = player.resolveError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(Color.appleMusicPink)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(height: 20)
+    }
+
+    // MARK: Controls — 全白，随机 / 循环激活态为 Apple Music 粉
+
+    private var controlsRow: some View {
+        HStack(spacing: 0) {
+            Button {
+                player.shuffleEnabled.toggle()
+            } label: {
+                Image(systemName: "shuffle")
+                    .font(.title3)
+                    .foregroundStyle(player.shuffleEnabled ? Color.appleMusicPink : Color.white)
+            }
+            Spacer()
+            Button { player.previous() } label: {
+                Image(systemName: "backward.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(Color.white)
+            }
+            Spacer()
+            Button { player.playPause() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 54))
+                    .foregroundStyle(Color.white)
+            }
+            Spacer()
+            Button { player.next() } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(Color.white)
+            }
+            Spacer()
+            Button { player.cycleRepeat() } label: {
+                Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                    .font(.title3)
+                    .foregroundStyle(player.repeatMode == .off ? Color.white : Color.appleMusicPink)
+            }
+        }
+        .padding(.horizontal, 8)
+    }
+
+    // MARK: Volume — 系统音量条，两侧扬声器图标
+
+    private var volumeRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill")
+                .foregroundStyle(Color.white)
+            SystemVolumeView()
+            Image(systemName: "speaker.wave.3.fill")
+                .foregroundStyle(Color.white)
+        }
+    }
+
+    // MARK: Bottom row — 左歌词，右 AirPlay + 播放列表
+
+    private var bottomRow: some View {
+        HStack {
+            Button {
+                showLyrics = true
+            } label: {
+                Image(systemName: "text.quote")
+                    .font(.title3)
+                    .foregroundStyle(Color.white)
+            }
+            Spacer()
+            AirPlayButtonView()
+                .frame(width: 28, height: 28)
+            Button {
+                showQueue = true
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.title3)
+                    .foregroundStyle(Color.white)
+            }
+        }
+        .padding(.horizontal, 8)
+    }
 }
+
+// MARK: - System volume slider (MPVolumeView, no engine change)
+
+private struct SystemVolumeView: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView()
+        view.showsRouteButton = false
+        view.tintColor = .white
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+}
+
+// MARK: - AirPlay button (AVRoutePickerView)
+
+private struct AirPlayButtonView: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.activeTintColor = .white
+        view.tintColor = .white
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+
+// MARK: - Queue sheet
 
 private struct QueueSheet: View {
     @EnvironmentObject private var player: AudioPlayerManager
@@ -231,17 +376,17 @@ private struct QueueSheet: View {
                         TrackRow(track: track)
                         if track.id == player.currentTrack?.id {
                             Image(systemName: "waveform")
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(Color.appleMusicPink)
                         }
                     }
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Up Next")
+            .navigationTitle("播放列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button("关闭") { dismiss() }
                 }
             }
         }

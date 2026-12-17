@@ -14,9 +14,9 @@ final class AudioPlayerManager: ObservableObject {
         case off, all, one
         var label: String {
             switch self {
-            case .off: return "Off"
-            case .all: return "All"
-            case .one: return "One"
+            case .off: return "关闭"
+            case .all: return "全部"
+            case .one: return "单曲"
             }
         }
     }
@@ -28,6 +28,8 @@ final class AudioPlayerManager: ObservableObject {
     @Published private(set) var isResolving = false
     @Published private(set) var resolveError: String?
     @Published private(set) var resolvedSource: AudioService.ResolvedSource?
+    /// 从 AVAsset 读到的真实时长（流式 MP3 的 item.duration 一开始常为不定值）。
+    @Published private(set) var assetDuration: TimeInterval = 0
     @Published private(set) var lyricLines: [LyricLine] = []
     @Published private(set) var lyricsSynced = false
     @Published var shuffleEnabled = false
@@ -50,9 +52,15 @@ final class AudioPlayerManager: ObservableObject {
     }
 
     var duration: TimeInterval {
-        guard let item = player.currentItem else { return 0 }
+        guard let item = player.currentItem else { return currentTrack?.duration ?? 0 }
         let seconds = item.duration.seconds
-        return seconds.isFinite && seconds > 0 ? seconds : (currentTrack?.duration ?? 0)
+        if seconds.isFinite, seconds > 0 {
+            return seconds
+        }
+        if assetDuration > 0 {
+            return assetDuration
+        }
+        return currentTrack?.duration ?? 0
     }
 
     func currentTime() -> TimeInterval {
@@ -138,6 +146,7 @@ final class AudioPlayerManager: ObservableObject {
         currentTrack = track
         resolveError = nil
         resolvedSource = nil
+        assetDuration = 0
         lyricLines = []
         lyricsSynced = false
         isResolving = true
@@ -148,7 +157,7 @@ final class AudioPlayerManager: ObservableObject {
         guard let resolved = await AudioService.resolve(track) else {
             isResolving = false
             isPlaying = false
-            resolveError = "Could not resolve audio for “\(track.displayTitle)” — all sources failed (Piped / YouTube / NetEase). Check your proxy and try again."
+            resolveError = "无法播放“\(track.displayTitle)”——所有音源都失败了（Piped / YouTube / NetEase），请检查代理后重试。"
             return
         }
         resolvedSource = resolved.source
@@ -164,6 +173,14 @@ final class AudioPlayerManager: ObservableObject {
             Task { @MainActor in self?.handleFinished() }
         }
         player.replaceCurrentItem(with: item)
+        // 流式 MP3 的 item.duration 一开始常为不定值，单独从 AVAsset 读一次真实时长。
+        Task {
+            if let assetSeconds = try? await item.asset.load(.duration).seconds,
+               assetSeconds.isFinite, assetSeconds > 0 {
+                assetDuration = assetSeconds
+                updateNowPlaying()
+            }
+        }
         player.play()
         isPlaying = true
         isResolving = false

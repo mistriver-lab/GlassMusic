@@ -37,8 +37,8 @@ struct Track: Identifiable, Hashable, Codable {
         self.directAudioURL = directAudioURL
     }
 
-    var displayArtist: String { artist.isEmpty ? "Unknown Artist" : artist }
-    var displayTitle: String { title.isEmpty ? "Unknown Track" : title }
+    var displayArtist: String { artist.isEmpty ? "未知艺人" : artist }
+    var displayTitle: String { title.isEmpty ? "未知歌曲" : title }
 }
 
 // MARK: - Spotify models (all decodeIfPresent, never force-unwrap)
@@ -290,6 +290,8 @@ struct SpotifyUserProfile: Decodable {
 
 // MARK: - Demo library (plays with NO login at all)
 
+// 演示曲目时长为 2026-12-17 用 ffprobe 对 SoundHelix MP3 实测值，
+// 避免 item.duration 不定值时进度条显示 0:00 / 0:00。
 enum DemoLibrary {
     static let tracks: [Track] = [
         Track(
@@ -297,6 +299,7 @@ enum DemoLibrary {
             title: "SoundHelix Song 1",
             artist: "SoundHelix",
             album: "Demo",
+            duration: 372.7,
             directAudioURL: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3")
         ),
         Track(
@@ -304,6 +307,7 @@ enum DemoLibrary {
             title: "SoundHelix Song 2",
             artist: "SoundHelix",
             album: "Demo",
+            duration: 426.0,
             directAudioURL: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3")
         ),
         Track(
@@ -311,6 +315,7 @@ enum DemoLibrary {
             title: "SoundHelix Song 9",
             artist: "SoundHelix",
             album: "Demo",
+            duration: 389.4,
             directAudioURL: URL(string: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3")
         ),
     ]

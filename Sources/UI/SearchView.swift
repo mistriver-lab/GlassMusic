@@ -15,7 +15,7 @@ struct SearchView: View {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("Songs, artists", text: $query)
+                    TextField("搜索歌曲、艺人", text: $query)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit { Task { await search() } }
@@ -35,10 +35,10 @@ struct SearchView: View {
                 .padding()
 
                 if isSearching {
-                    ProgressView("Searching…")
+                    ProgressView("正在搜索…")
                         .padding(.top, 32)
                 } else if searched && results.isEmpty {
-                    Text("No results. Try a different song or artist.")
+                    Text("没有找到结果，换个歌名或艺人试试")
                         .foregroundStyle(.secondary)
                         .padding(.top, 32)
                 } else {
@@ -53,12 +53,12 @@ struct SearchView: View {
                 }
                 Spacer()
             }
-            .navigationTitle("Search")
+            .navigationTitle("搜索")
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     Text(spotify.isLoggedIn
-                         ? "Searching Spotify"
-                         : "Not signed in — searching free audio sources (Piped)")
+                         ? "使用 Spotify 搜索"
+                         : "未登录——使用免费音源（Piped）搜索")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

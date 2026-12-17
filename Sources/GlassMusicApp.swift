@@ -31,13 +31,13 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             HomeView()
-                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tabItem { Label("首页", systemImage: "house.fill") }
                 .tag(0)
             SearchView()
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tabItem { Label("搜索", systemImage: "magnifyingglass") }
                 .tag(1)
             SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }
                 .tag(2)
         }
         .safeAreaInset(edge: .bottom) {
@@ -77,38 +77,38 @@ struct SettingsView: View {
                     if SpotifyConfig.isConfigured {
                         if spotify.isLoggedIn {
                             HStack {
-                                Text("Signed in")
+                                Text("已登录")
                                 Spacer()
                                 Text(spotify.userProfile?.displayName ?? spotify.userProfile?.id ?? "")
                                     .foregroundStyle(.secondary)
                             }
-                            Button("Sign out", role: .destructive) {
+                            Button("退出登录", role: .destructive) {
                                 spotify.signOut()
                             }
                         } else {
-                            Text("Connect Spotify to see your playlists, liked songs and Made For You (Discover Weekly / Daily Mix). No Premium needed — audio still comes from free sources.")
+                            Text("连接 Spotify 后可以看到你的歌单、喜欢的歌曲和为你推荐（每日推荐 / 每日混音）。不需要 Premium，音频仍来自免费音源。")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            Button("Connect Spotify") {
+                            Button("连接 Spotify") {
                                 if let url = spotify.authorizationURL() {
                                     openURL(url)
                                 }
                             }
                         }
                     } else {
-                        Text("Spotify Client ID is not set yet. See README.md: create a Spotify Developer app and paste its Client ID into SpotifyConfig.clientID in SpotifyService.swift. Demo mode below works without any login.")
+                        Text("尚未设置 Spotify Client ID。请按 README.md 的说明，在 SpotifyService.swift 的 SpotifyConfig.clientID 里填入你的 Client ID。演示模式无需登录也能用。")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Section("Demo mode") {
-                    Text("3 built-in demo tracks play with no login at all. Open the Home tab and tap any demo track.")
+                Section("演示模式") {
+                    Text("内置 3 首演示歌曲，无需登录即可播放。打开「首页」，点任意一首演示歌曲即可。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Lyrics") {
+                Section("歌词") {
                     HStack {
-                        Text("Sync offset")
+                        Text("同步偏移")
                         Spacer()
                         Button("−0.5s") { player.adjustLyricsOffset(by: -0.5) }
                         Text(String(format: "%+.1fs", player.lyricsOffset))
@@ -116,17 +116,17 @@ struct SettingsView: View {
                             .frame(minWidth: 56)
                         Button("+0.5s") { player.adjustLyricsOffset(by: 0.5) }
                     }
-                    Text("Use this when the highlighted lyric line is consistently early or late.")
+                    Text("歌词高亮的句子如果总是偏早或偏晚，在这里调整。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("About") {
-                    Text("GlassMusic 0.1.0-beta.1 — Apple Music-style player. Spotify for metadata & recommendations, Piped / YouTube / NetEase for free audio, LRCLIB for synced lyrics. Not on the App Store: sideload only (AltStore / Sideloadly / TrollStore).")
+                Section("关于") {
+                    Text("GlassMusic 0.2.0-beta.1——苹果音乐风格播放器。Spotify 提供歌单与推荐，Piped / YouTube / NetEase 提供免费音频，LRCLIB 提供同步歌词。未上架应用商店，仅可侧载安装（AltStore / Sideloadly / TrollStore）。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("设置")
         }
     }
 }

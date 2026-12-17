@@ -1,6 +1,13 @@
 # GlassMusic — Apple Music-style iOS player (iOS 26+ / Swift 6)
 
-> MVP **`v0.1.0-beta.1`** — personal sideload build, not on the App Store.
+> **`v0.2.0-beta.1`** — 个人侧载版，不上架 App Store。目标是 1:1 还原 Apple Music（iOS 26）界面，音乐来源换成 Spotify + 免费音源。
+
+## v0.2.0 更新（2026-12-17）
+
+- 新增 App 图标：红粉渐变 + 白色音符（`AppIcon-1024.png`），之前是空的。
+- 全面中文化：首页 / 搜索 / 设置、播放器、歌词、报错全部简体中文。
+- 全屏播放器按 Apple Music iOS 26 重排：顶栏不遮状态栏、封面宽 = 屏幕宽 − 48、标题左对齐、进度条左侧已播 / 右侧剩余时间（带减号）、控制键全白、激活态粉色、音量条 + AirPlay + 播放列表。
+- 修了演示曲目 0:00 / 0:00 的 bug：演示曲目写了 ffprobe 实测时长，播放器还会从 AVAsset 读真实时长。
 
 GlassMusic borrows Spotube's hybrid idea — **Spotify for metadata &
 recommendations, free sources for audio, LRCLIB for synced lyrics** — but
