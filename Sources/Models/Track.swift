@@ -16,6 +16,10 @@ struct Track: Identifiable, Hashable, Codable {
     var artworkURL: URL?
     var spotifyID: String?
     var directAudioURL: URL?
+    /// YouTube video ID from a scored Piped search (v0.4 real audio).
+    var youtubeVideoID: String?
+    /// Spotube-style match confidence 0.0–1.0, nil for demo/Spotify tracks.
+    var matchConfidence: Double?
 
     init(
         id: String,
@@ -25,7 +29,9 @@ struct Track: Identifiable, Hashable, Codable {
         duration: TimeInterval? = nil,
         artworkURL: URL? = nil,
         spotifyID: String? = nil,
-        directAudioURL: URL? = nil
+        directAudioURL: URL? = nil,
+        youtubeVideoID: String? = nil,
+        matchConfidence: Double? = nil
     ) {
         self.id = id
         self.title = title
@@ -35,6 +41,8 @@ struct Track: Identifiable, Hashable, Codable {
         self.artworkURL = artworkURL
         self.spotifyID = spotifyID
         self.directAudioURL = directAudioURL
+        self.youtubeVideoID = youtubeVideoID
+        self.matchConfidence = matchConfidence
     }
 
     var displayArtist: String { artist.isEmpty ? "未知艺人" : artist }

@@ -35,6 +35,8 @@ EXPECTED_TYPES = [
     "LyricsView", "TrackRow", "ArtworkView",
     "LibraryView", "BrowseView", "TrackMenuButtons", "AddToPlaylistSheet",
     "PipedSearchResponse", "PipedStreamsResponse", "PipedAudioStream",
+    "PipedErrorResponse",
+    "RealAudioService", "MatchCandidate", "RealSearchResult",
     "NetEaseSearchResponse", "NetEasePlayerResponse",
 ]
 
@@ -177,8 +179,8 @@ def main() -> int:
             errors.append("Info.plist is missing UIBackgroundModes audio")
 
     version = (root / "VERSION").read_text(encoding="utf-8").strip() if (root / "VERSION").exists() else ""
-    if version != "0.3.0-beta.1":
-        errors.append(f"VERSION is {version!r}, expected '0.3.0-beta.1'")
+    if version != "0.4.0-beta.1":
+        errors.append(f"VERSION is {version!r}, expected '0.4.0-beta.1'")
 
     secret_re = re.compile(r"gho_|ghp_|github_pat_|password\s*=\s*['\"][^'\"]+['\"]", re.IGNORECASE)
     for path in sorted(root.rglob("*")):

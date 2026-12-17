@@ -173,6 +173,89 @@ final class GlassMusicTests: XCTestCase {
         XCTAssertNil(AudioService.bestMP4AudioURL(from: response.audioStreams))
     }
 
+    // MARK: Spotube matching score (v0.4 real audio)
+
+    func testMatchingScorePerfectMatchIsConfident() {
+        let score = RealAudioService.score(
+            candidateTitle: "稻香",
+            uploader: "周杰伦",
+            duration: 224,
+            expectedTitle: "稻香",
+            expectedArtist: "周杰伦",
+            expectedAlbum: "魔杰座",
+            expectedDuration: 223
+        )
+        XCTAssertGreaterThanOrEqual(score, 0.6)
+    }
+
+    func testMatchingScoreWrongSongIsBelowThreshold() {
+        let score = RealAudioService.score(
+            candidateTitle: "青花瓷",
+            uploader: "林俊杰",
+            duration: 239,
+            expectedTitle: "稻香",
+            expectedArtist: "周杰伦",
+            expectedAlbum: "魔杰座",
+            expectedDuration: 223
+        )
+        XCTAssertLessThan(score, 0.3)
+    }
+
+    func testMatchingScoreDurationWithinTenSecondsAddsPoints() {
+        let close = RealAudioService.score(
+            candidateTitle: "稻香",
+            uploader: "周杰伦",
+            duration: 224,
+            expectedTitle: "稻香",
+            expectedArtist: "周杰伦",
+            expectedAlbum: "",
+            expectedDuration: 223
+        )
+        let far = RealAudioService.score(
+            candidateTitle: "稻香",
+            uploader: "周杰伦",
+            duration: 300,
+            expectedTitle: "稻香",
+            expectedArtist: "周杰伦",
+            expectedAlbum: "",
+            expectedDuration: 223
+        )
+        XCTAssertGreaterThan(close, far)
+    }
+
+    func testParseQuerySplitsTitleAndArtist() {
+        let parsed = RealAudioService.parseQuery("稻香 周杰伦")
+        XCTAssertEqual(parsed.title, "稻香")
+        XCTAssertEqual(parsed.artist, "周杰伦")
+        let single = RealAudioService.parseQuery("稻香")
+        XCTAssertEqual(single.title, "稻香")
+        XCTAssertEqual(single.artist, "")
+    }
+
+    func testPipedStreamSelectionPrefersItag140() throws {
+        let json = """
+        {
+          "audioStreams": [
+            { "url": "https://example.com/aac256.m4a", "format": "M4A", "mimeType": "audio/mp4", "bitrate": 256000, "itag": 139 },
+            { "url": "https://example.com/aac140.m4a", "format": "M4A", "mimeType": "audio/mp4", "bitrate": 130000, "itag": 140 }
+          ]
+        }
+        """
+        let response = try JSONDecoder().decode(PipedStreamsResponse.self, from: Data(json.utf8))
+        let best = AudioService.bestMP4AudioURL(from: response.audioStreams)
+        XCTAssertEqual(best?.absoluteString, "https://example.com/aac140.m4a")
+    }
+
+    func testPipedErrorResponseParsesNullTolerantly() throws {
+        let json = """
+        { "error": "org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException: blocked" }
+        """
+        let response = try JSONDecoder().decode(PipedErrorResponse.self, from: Data(json.utf8))
+        XCTAssertNotNil(response.error)
+        let empty = try JSONDecoder().decode(PipedErrorResponse.self, from: Data("{}".utf8))
+        XCTAssertNil(empty.error)
+    }
+
     // MARK: Demo library
 
     func testDemoTracksExistAndHaveAudioURLs() throws {

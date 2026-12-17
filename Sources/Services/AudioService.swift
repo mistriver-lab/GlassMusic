@@ -14,11 +14,22 @@ import Foundation
 //    degrade to the next fallback, never crash.
 
 enum AudioService {
+    /// Ordered by live verification from this VM on 2026-12-17:
+    /// the first two return HTTP 200 search results for "稻香" (20 items);
+    /// the rest were dead that day (521 / 410 Gone / 502 / no route) and
+    /// are kept only as last-resort fallbacks. The app tries them in
+    /// order at runtime and uses the first one that answers — never a
+    /// single hard-coded instance.
     static let pipedInstances = [
-        "https://piped.video",
+        "https://api.piped.private.coffee",
+        "https://pipedapi.ducks.party",
         "https://pipedapi.kavin.rocks",
         "https://pipedapi.adminforge.de",
         "https://pipedapi.leptons.xyz",
+        "https://pipedapi.drgns.space",
+        "https://pipedapi.reallyaweso.me",
+        "https://pipedapi.owo.si",
+        "https://pipedapi.orangenet.cc",
     ]
 
     /// URLSession.shared honours the system proxy (Loon in China).
@@ -46,48 +57,42 @@ enum AudioService {
     }
 
     /// Resolves a playable audio URL for a track, trying sources in order.
+    /// v0.4: a track that already carries a YouTube video ID (from a
+    /// scored search) resolves straight from Piped streams; a Spotify
+    /// track first gets a scored Piped search so the match is not just
+    /// "first result". InnerTube and NetEase stay as fallbacks.
     static func resolve(_ track: Track) async -> (url: URL, source: ResolvedSource)? {
         if let direct = track.directAudioURL {
             return (direct, .demo)
         }
-        let query = "\(track.title) \(track.artist)".trimmingCharacters(in: .whitespaces)
-        if let url = await resolveViaPiped(query: query) {
-            return (url, .piped)
+        if track.youtubeVideoID != nil || track.id.hasPrefix("piped:") {
+            if let resolved = await RealAudioService.resolveReal(track: track) {
+                return resolved
+            }
+        } else {
+            let query = "\(track.title) \(track.artist)".trimmingCharacters(in: .whitespaces)
+            let scored = await RealAudioService.searchReal(query: query)
+            if let best = scored.candidates.first {
+                if let resolved = await RealAudioService.resolveReal(track: best.track) {
+                    return resolved
+                }
+            }
         }
-        if let url = await resolveViaInnerTube(query: query) {
+        if let url = await resolveViaInnerTube(query: "\(track.title) \(track.artist)".trimmingCharacters(in: .whitespaces)) {
             return (url, .youtube)
         }
-        if let url = await resolveViaNetEase(query: query) {
+        if let url = await resolveViaNetEase(query: "\(track.title) \(track.artist)".trimmingCharacters(in: .whitespaces)) {
             return (url, .netease)
         }
         return nil
     }
 
     /// Search used by SearchView when the user is not logged into Spotify.
+    /// v0.4: scored Piped search (Spotube table) — results carry a
+    /// confidence value and a YouTube video ID, sorted best match first.
     static func searchTracks(_ query: String) async -> [Track] {
-        for instance in pipedInstances {
-            guard let url = URL(string: "\(instance)/api/search?q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") else { continue }
-            do {
-                let (data, _) = try await URLSession.shared.data(for: request(url: url))
-                let response = try JSONDecoder().decode(PipedSearchResponse.self, from: data)
-                let tracks = (response.items ?? []).compactMap { item -> Track? in
-                    guard item.type == "stream", let videoURL = item.url else { return nil }
-                    let videoID = videoURL.replacingOccurrences(of: "/watch?v=", with: "")
-                    guard !videoID.isEmpty else { return nil }
-                    return Track(
-                        id: "piped:\(videoID)",
-                        title: item.title ?? "",
-                        artist: item.uploaderName ?? "",
-                        duration: item.duration.map { TimeInterval($0) },
-                        artworkURL: item.thumbnail.flatMap { URL(string: $0) }
-                    )
-                }
-                if !tracks.isEmpty { return tracks }
-            } catch {
-                continue
-            }
-        }
-        return []
+        let result = await RealAudioService.searchReal(query: query)
+        return result.candidates.map { $0.track }
     }
 
     // MARK: - Piped
@@ -117,6 +122,7 @@ enum AudioService {
 
     /// Prefer MP4/M4A (AAC) — the only audio container AVPlayer reliably
     /// plays. Never return an opus/webm URL as the first choice.
+    /// itag 140 (AAC 128k) wins outright; otherwise highest bitrate wins.
     static func bestMP4AudioURL(from streams: [PipedAudioStream]?) -> URL? {
         guard let streams, !streams.isEmpty else { return nil }
         let mp4 = streams.filter { stream in
@@ -124,8 +130,13 @@ enum AudioService {
             let format = stream.format ?? ""
             return mime.lowercased().contains("mp4") || format.uppercased().contains("M4A")
         }
-        let candidates = mp4.isEmpty ? [] : mp4
-        let sorted = candidates.sorted { ($0.bitrate ?? 0) > ($1.bitrate ?? 0) }
+        if mp4.isEmpty { return nil }
+        let sorted = mp4.sorted { first, second in
+            let firstIs140 = first.itag == 140
+            let secondIs140 = second.itag == 140
+            if firstIs140 != secondIs140 { return firstIs140 }
+            return (first.bitrate ?? 0) > (second.bitrate ?? 0)
+        }
         if let best = sorted.first, let urlString = best.url, let url = URL(string: urlString) {
             return url
         }
@@ -290,6 +301,8 @@ struct PipedAudioStream: Decodable {
     var mimeType: String?
     var bitrate: Int?
     var quality: String?
+    /// YouTube itag; 140 = AAC 128k, the stream AVPlayer wants.
+    var itag: Int?
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -298,9 +311,10 @@ struct PipedAudioStream: Decodable {
         mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType)
         bitrate = try c.decodeIfPresent(Int.self, forKey: .bitrate)
         quality = try c.decodeIfPresent(String.self, forKey: .quality)
+        itag = try c.decodeIfPresent(Int.self, forKey: .itag)
     }
 
-    enum CodingKeys: String, CodingKey { case url, format, mimeType, bitrate, quality }
+    enum CodingKeys: String, CodingKey { case url, format, mimeType, bitrate, quality, itag }
 }
 
 struct PipedStreamsResponse: Decodable {

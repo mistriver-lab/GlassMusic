@@ -151,6 +151,22 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section("真实音源诊断") {
+                    HStack {
+                        Text("Piped 实例")
+                        Spacer()
+                        Text(RealAudioService.lastInstanceUsed?.replacingOccurrences(of: "https://", with: "") ?? "尚未使用")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let lastError = RealAudioService.lastResolveError {
+                        Text("上次解析失败：\(lastError)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("搜索走 Piped（已验证可用的实例优先），按 Spotube 的打分表给匹配度，音频只取 AAC（itag 140）。2026-12-17 实测：Piped 搜索可用，但取流被 YouTube 要求验证（Sign in to confirm you're not a bot），所以真歌能否播出取决于实例当天是否被封——能搜到不等于能播，播不动时这里会显示具体原因。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Section("黑名单") {
                     if library.blacklistedTrackIDs.isEmpty && library.blacklistedArtists.isEmpty {
                         Text("黑名单是空的。长按一首歌选「加入黑名单」，自动切歌时会跳过它；也可以拉黑整个艺人。")
@@ -201,7 +217,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("关于") {
-                    Text("GlassMusic 0.3.0-beta.1——苹果音乐风格播放器。Spotify 提供歌单与推荐，Piped / YouTube / NetEase 提供免费音频，LRCLIB 提供同步歌词。未上架应用商店，仅可侧载安装（AltStore / Sideloadly / TrollStore）。")
+                    Text("GlassMusic 0.4.0-beta.1——苹果音乐风格播放器。Spotify 提供歌单与推荐，Piped / YouTube / NetEase 提供免费音频，LRCLIB 提供同步歌词。未上架应用商店，仅可侧载安装（AltStore / Sideloadly / TrollStore）。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

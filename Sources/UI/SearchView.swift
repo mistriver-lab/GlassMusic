@@ -25,6 +25,9 @@ struct SearchView: View {
     @State private var playlistResults: [SpotifyPlaylist] = []
     @State private var isSearching = false
     @State private var searched = false
+    /// v0.4 real search: which Piped instance answered, and its error if any.
+    @State private var searchInstance: String?
+    @State private var searchError: String?
     @State private var addSheetTrack: Track?
     @State private var openedAlbum: SpotifyAlbum?
     @State private var openedArtist: SpotifyArtist?
@@ -40,9 +43,20 @@ struct SearchView: View {
                     ProgressView("正在搜索…")
                         .padding(.top, 32)
                 } else if searched && isCurrentEmpty {
-                    Text("没有找到结果，换个歌名或艺人试试")
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 32)
+                    VStack(spacing: 8) {
+                        Text("没有找到结果，换个歌名或艺人试试")
+                            .foregroundStyle(.secondary)
+                        if let searchError {
+                            Text("音源错误：\(searchError)")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        } else if let searchInstance {
+                            Text("已尝试 \(searchInstance)，未返回匹配结果")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.top, 32)
                 } else {
                     resultsList
                 }
@@ -51,9 +65,7 @@ struct SearchView: View {
             .navigationTitle("搜索")
             .toolbar {
                 ToolbarItem(placement: .bottomBar) {
-                    Text(spotify.isLoggedIn
-                         ? "使用 Spotify 搜索"
-                         : "未登录——使用免费音源（Piped）搜索")
+                    Text(searchFooterText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -74,6 +86,16 @@ struct SearchView: View {
                 LocalPlaylistSheet(playlist: playlist)
             }
         }
+    }
+
+    private var searchFooterText: String {
+        if spotify.isLoggedIn {
+            return "使用 Spotify 搜索"
+        }
+        if let host = searchInstance?.replacingOccurrences(of: "https://", with: "") {
+            return "免费音源（Piped · \(host)）"
+        }
+        return "未登录——使用免费音源（Piped）搜索"
     }
 
     private var isCurrentEmpty: Bool {
@@ -145,7 +167,21 @@ struct SearchView: View {
                 Button {
                     Task { await player.play(track: track, in: trackResults) }
                 } label: {
-                    TrackRow(track: track)
+                    HStack {
+                        TrackRow(track: track)
+                        Spacer()
+                        if let confidence = track.matchConfidence {
+                            Text("匹配 \(Int(confidence * 100))%")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(
+                                    confidence >= 0.6 ? Color.green.opacity(0.25) : Color.orange.opacity(0.25),
+                                    in: Capsule()
+                                )
+                                .foregroundStyle(confidence >= 0.6 ? Color.green : Color.orange)
+                        }
+                    }
                 }
                 .contextMenu {
                     TrackMenuButtons(track: track) {
@@ -285,7 +321,10 @@ struct SearchView: View {
             artistResults = all.artists
             playlistResults = all.playlists
         } else {
-            trackResults = await AudioService.searchTracks(trimmed)
+            let result = await RealAudioService.searchReal(query: trimmed)
+            trackResults = result.candidates.map { $0.track }
+            searchInstance = result.instanceUsed
+            searchError = result.error
             albumResults = []
             artistResults = []
             playlistResults = []

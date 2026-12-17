@@ -1,6 +1,12 @@
 # GlassMusic — Apple Music-style iOS player (iOS 26+ / Swift 6)
 
-> **`v0.3.0-beta.1`** — 个人侧载版，不上架 App Store。目标是 1:1 还原 Apple Music（iOS 26）界面，音乐来源换成 Spotify + 免费音源。
+> **`v0.4.0-beta.1`** — 个人侧载版，不上架 App Store。目标是 1:1 还原 Apple Music（iOS 26）界面，音乐来源换成 Spotify + 免费音源。
+
+## v0.4.0 更新（2026-12-17）
+
+- 真搜索：未登录时搜“稻香 周杰伦”走 Piped 打分搜索（Spotube 打分表：标题/上传者/时长），结果带匹配度徽章，点开直接播真音频（AAC itag 140）。
+- 解析链：Piped 取流 → YouTube → NetEase；播不动时显示具体原因，不再只说“所有音源都失败了”；设置页新增「真实音源诊断」。
+- 实测状态（2026-12-17）：Piped 搜索可用，但取流当天被 YouTube 要求验证，真机能否播出以实测为准，见 STATE.md。
 
 ## v0.3.0 更新（2026-12-17）
 

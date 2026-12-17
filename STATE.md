@@ -11,6 +11,55 @@
   (GlassMPV, `mistriver-lab/GlassMPV` + `GlassMPV-Public`) — workflow
   mirrored from it, GlassMPV itself untouched.
 
+## Current stage — v0.4.0-beta.1 (2026-12-17)
+用户说 v0.3 “就是做了个壳子空中楼阁”，要求看 Spotube 的实现、做真功能。
+按 Spotube 研究（`~/workspace/spotube-study/`，v6.2.0 Kotlin 重写）移植了
+它的匹配算法与音源架构，不抄代码。
+
+### v0.4.0 改了什么
+- **新增 `RealAudioService.swift`**：Piped 动态实例发现（按验证排序的
+  实例列表，运行时逐个试，第一个返回 200 的胜出，不再写死单个实例），
+  Spotube 打分表原样移植（标题 +0.3、上传者是艺人 +0.3、时长差 ≤10s
+  +0.2 / ≤30s +0.1、标题含艺人 +0.1、标题含专辑 +0.1、"Artist - Topic"
+  +0.1，≥0.3 保留、≥0.6 算稳），搜索顺序 "歌名 艺人" → 歌名。
+  查询解析："稻香 周杰伦" 拆成歌名 + 艺人。
+- **解析链**：已带 videoID 的歌直接走 Piped `/streams/{id}` 取流；
+  Spotify 的歌先做一次打分搜索再解析，不再取第一个结果；只取 AAC
+  （itag 140 优先，否则最高码率 audio/mp4），Opus/WebM 永不交给 AVPlayer。
+  Piped `/streams` 返回 `{"error": ...}` 时记录原文并换下一个实例。
+- **搜索页**：未登录时走打分搜索，结果行带「匹配 92%」徽章（≥60% 绿，
+  否则橙），底部栏显示实际用到的 Piped 实例；搜不到时显示具体错误。
+- **播放失败不再只说“所有音源都失败了”**：`AudioPlayerManager` 把
+  `RealAudioService.lastResolveError` 原文显示出来（例如 YouTube 的
+  bot 验证错误）。
+- **设置页新增「真实音源诊断」**：当前 Piped 实例 + 上次解析失败原文。
+- **测试**：打分表 3 个（满分≥0.6、错歌<0.3、时长分）、查询解析、
+  itag 140 优先、Piped 错误体空容忍。共 12 → 18 个测试。
+- **版本**：VERSION `0.4.0-beta.1`，project.yml MARKETING_VERSION `0.4.0`。
+
+### v0.4.0 验证实录（2026-12-17，本 VM curl，勿夸大）
+- ✅ Piped 搜索可用：`api.piped.private.coffee`、`pipedapi.ducks.party`
+  返回 200，"稻香" 20 条结果，标题/时长正确；其余 13 个公开实例
+  全死（521 / 410 Gone / 502 / 连不上 / 已关停）。
+- ❌ Piped `/streams` 当天不可用：周杰伦的视频（`l6a5D6yxqEU`、
+  `sHD_z90ZKV0`）返回 `SignInConfirmNotBotException`（YouTube 要求
+  "Sign in to confirm that you're not a bot"，LOGIN_REQUIRED）；其他
+  视频返回空 `audioStreams`。两个可用实例都一样，不是单个实例问题。
+- ❌ Invidious 死（403 / endpoint disabled）；InnerTube `/v1/player`
+  本 VM 返回空；YouTube 观看页 `ytInitialPlayerResponse` 虽有 16 个
+  adaptiveFormats 但已无 `url` 字段（SABR 时代，只有
+  `serverAbrStreamingUrl`），纯 Swift 直取流走不通。
+- ✅ yt-dlp（VM 内 venv，2026.12.12）能取到稻香 itag 140（AAC 130k，
+  googlevideo.com，HEAD 跟随 200 audio/mp4，Range GET 206，前 2KB
+  为 `ftypdash iso6mp41`）——证明音频本身存在且 AVPlayer 可播，
+  但 yt-dlp 是 Python 程序，无法在 iOS 上跑。
+- ❌ 酷狗搜索可用但取播放地址失败（`url` 为空，trackercdn
+  errcode 20028）；QQ 搜索返回 0 条；网易云搜索返回加密串未解。
+- **结论**：v0.4 把“真搜索 + 真打分 + 真 AAC 解析链”都做进了 App，
+  但真歌能否在真机上播出，取决于 Piped 实例当天是否被 YouTube 封。
+  必须在用户 iPhone 上实测搜“稻香”并点播，看到出声才算数——
+  在此之前不要对外声称“已验证可播”。
+
 ## Current stage — v0.3.0-beta.1 (2026-12-17, 本地未推)
 用户反馈 v0.2.0“功能严重缺失，全部都缺”，定稿口径：**Spotube 只做资源/
 模式参考（Spotify 数据 + 免费音源那套架构），排版和功能一律对标

@@ -231,7 +231,11 @@ final class AudioPlayerManager: ObservableObject {
         } else {
             isResolving = false
             isPlaying = false
-            resolveError = "无法播放“\(track.displayTitle)”——所有音源都失败了（Piped / YouTube / NetEase），请检查代理后重试。"
+            if let detail = RealAudioService.lastResolveError, !detail.isEmpty {
+                resolveError = "无法播放“\(track.displayTitle)”：\(detail)"
+            } else {
+                resolveError = "无法播放“\(track.displayTitle)”——所有音源都失败了（Piped / YouTube / NetEase），请检查代理后重试。"
+            }
             return
         }
         resolvedSource = source
