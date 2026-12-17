@@ -4,14 +4,83 @@
 - **Project**: `GlassMusic` — Apple Music-style iOS music player
 - **Path on Gongban**: `C:\Users\21920\Desktop\GlassMusic`
 - **Repo**: `mistriver-lab/GlassMusic` (private)
-- **Version**: `0.2.0-beta.1` (see `VERSION`)
+- **Version**: `0.3.0-beta.1` (see `VERSION`)
 - **Stack**: Swift 6.0 / iOS 26+ / XcodeGen, ZERO external SPM dependencies
   (only AVFoundation / AVPlayer + URLSession + SwiftUI + MediaPlayer)
 - **Sibling reference project**: `C:\Users\21920\Desktop\ipa开发`
   (GlassMPV, `mistriver-lab/GlassMPV` + `GlassMPV-Public`) — workflow
   mirrored from it, GlassMPV itself untouched.
 
-## Current stage — v0.2.0-beta.1 (2026-12-17, 本地未推)
+## Current stage — v0.3.0-beta.1 (2026-12-17, 本地未推)
+用户反馈 v0.2.0“功能严重缺失，全部都缺”，定稿口径：**Spotube 只做资源/
+模式参考（Spotify 数据 + 免费音源那套架构），排版和功能一律对标
+Apple Music iOS 26**。本版按 Spotube 的功能清单（以 team-spotube/spotube
+仓库 README 与 v3.0.0 / v6.0.0-beta.0 更新日志为准，不抄代码、只对功能）
+把缺的功能补齐，入口和排版全部放在 Apple Music 对应的位置上。
+
+### 参考的 Spotube 功能来源
+- 仓库：https://github.com/team-spotube/spotube （v6，AGPL-3.0，Compose
+  Multiplatform 重写；原 KRTirtho/spotube 已迁移到 team-spotube）
+- README 功能：插件化音源、免费下载（带标签的元数据）、同步歌词、
+  跨平台、无遥测、本地播放控制。
+- v3.0.0 更新日志：Piped 音源支持、睡眠定时、播放队列、本地曲目、
+  黑名单（track_tile blacklisted 状态）、歌单/专辑页、YouTube + Piped
+  双音源、搜索替代音源。
+- v6.0.0-beta.0 更新日志：黑名单（曲目和艺人）、艺人总览（专辑/相关
+  艺人/精选歌单）、歌单创建与编辑、音频缓存、资料库（播放列表/专辑/
+  艺人/本地曲目/下载）、搜索分类。
+
+### v0.3.0 改了什么
+- **底部标签按 Apple Music 排（5 个）**：首页（听 Now：问候、最近播放、
+  为你推荐、热门歌单）、浏览（热门歌单入口 + 分类网格）、我的音乐
+  （资料库）、搜索、设置。
+- **我的音乐**（`LibraryView`，Apple Music 资料库分组列表）：
+  播放列表（新建/重命名/删除/加歌/移歌）、艺人、专辑、歌曲、
+  喜欢的歌曲、已下载；全部本地持久化（`LibraryStore`，Documents 下
+  JSON，无 SwiftData、无新依赖），不登录也能用。
+- **播放器功能**（版式不变，只加功能）：标题旁爱心（喜欢/取消喜欢），
+  "…" 菜单 = 喜欢、加入歌单（含新建歌单）、分享、下载/删除下载、
+  睡眠定时（关闭/15/30/60 分钟，菜单里显示剩余时间）、加入黑名单；
+  播放队列左滑删歌；睡眠定时到点暂停（`AudioPlayerManager`）。
+- **下载 / 离线**（`DownloadManager`）：下载解析到的音频到
+  Documents/Downloads，播放时优先播本地文件，离线也能播；已下载列表
+  显示大小、可删除；不支持下载的歌明确提示“这首歌暂不支持下载”。
+- **更多歌**：演示曲目 3 → 9 首（SoundHelix Song 1–9，curl -I 逐个核过
+  全部 200；Song 3–8 未实测时长，留空，播放器从 AVAsset 兜底）。
+- **搜索分类**：歌曲 / 专辑 / 艺人 / 歌单四档；登录后走 Spotify
+  searchAll 一次返回四类，专辑/艺人/歌单点开可看曲目；没登录走
+  Piped 搜歌，专辑/艺人从结果归类，歌单搜本地歌单；结果行长按可
+  喜欢、加歌单、下载、拉黑。
+- **最近播放**：最近 20 首，持久化，首页横滑卡片 + 可清空；播放回调
+  由 ContentView 接进 `AudioPlayerManager.onTrackStarted`。
+- **黑名单**（Spotube 有）：拉黑单曲或整个艺人，自动切歌时跳过，
+  设置页可管理移出。
+- **音源显示**（设置页）：播放顺序 Piped → YouTube → NetEase，当前这首
+  在用哪个音源（演示直链 / Piped / YouTube / NetEase / 本地已下载）。
+- **Spotify 登录**：流程没变（没 Client ID 没法假装能登），首页和设置
+  页改成三步中文说明：Spotify for Developers 建 App → 回调填
+  `glassmusic://spotify-callback` → Client ID 填进 SpotifyConfig.clientID
+  重编。以上全部功能不登录都能用。
+- **版本**：VERSION `0.3.0-beta.1`，project.yml MARKETING_VERSION `0.3.0`，
+  preflight 期望版本同步改为 `0.3.0-beta.1`，期望类型新增 LibraryStore /
+  LocalPlaylist / DownloadManager / DownloadedTrack / LibraryView /
+  BrowseView / TrackMenuButtons / AddToPlaylistSheet /
+  SpotifySearchAllResponse；测试里演示曲目数量断言由 3 改为 9。
+
+### 没做的 Spotube 功能（及原因）
+- **播客 / Shows**：Spotube 明确不支持（音频只在 Spotify 有，需
+  Premium），我们也不做。
+- **Jam / 一起听、Spotube Connect、Scrobbling**：多人/账号联动功能，
+  单机侧载版没必要，不做。
+- **插件系统**：Spotube v6 的插件化架构太大，不做；音源固定
+  Piped → YouTube → NetEase 三档。
+- **本地音乐文件导入**：Spotube 有本地曲目库；iOS 沙盒读不到用户
+  音乐文件，不做，已下载的歌就是本地库。
+- **无尽播放（播完自动推荐）**：Spotube v6 有；需要推荐接口，
+  本版不做，队列播完即停。
+- **歌词插件 / 端到端歌词缓存**：已有 LRCLIB 同步歌词，够用。
+
+## Current stage — v0.2.0-beta.1 (2026-12-17)
 Apple Music iOS 26 1:1 还原版，音乐来源仍是 Spotify + Piped / YouTube /
 NetEase，界面全部简体中文。用户 2026-12-17 反馈 v0.1.0 的 IPA：没图标、
 没中文、播放界面不对、根本不像 Apple Music——本版逐项改掉。

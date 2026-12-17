@@ -31,7 +31,18 @@ enum AudioService {
     }
 
     enum ResolvedSource: String {
-        case demo, piped, youtube, netease
+        case demo, piped, youtube, netease, local
+
+        /// 设置页「音源」显示用。
+        var label: String {
+            switch self {
+            case .demo: return "演示直链"
+            case .piped: return "Piped"
+            case .youtube: return "YouTube"
+            case .netease: return "NetEase"
+            case .local: return "本地已下载"
+            }
+        }
     }
 
     /// Resolves a playable audio URL for a track, trying sources in order.

@@ -1,6 +1,17 @@
 # GlassMusic — Apple Music-style iOS player (iOS 26+ / Swift 6)
 
-> **`v0.2.0-beta.1`** — 个人侧载版，不上架 App Store。目标是 1:1 还原 Apple Music（iOS 26）界面，音乐来源换成 Spotify + 免费音源。
+> **`v0.3.0-beta.1`** — 个人侧载版，不上架 App Store。目标是 1:1 还原 Apple Music（iOS 26）界面，音乐来源换成 Spotify + 免费音源。
+
+## v0.3.0 更新（2026-12-17）
+
+- 底部 5 个标签按 Apple Music 排：首页（听 Now）、浏览、我的音乐（资料库）、搜索、设置。
+- 我的音乐：本地歌单（新建/重命名/删除/加歌）、艺人、专辑、歌曲、喜欢的歌曲、已下载，全部不登录也能用，存在本地。
+- 播放器加功能（版式不变）：爱心喜欢、“…”菜单（喜欢/加入歌单/分享/下载/睡眠定时/黑名单）、队列左滑删歌、睡眠定时到点暂停。
+- 下载离线：下载后优先播本地文件，离线也能播；已下载列表带大小、可删除。
+- 演示曲目 3 → 9 首（SoundHelix Song 1–9，全部核过能访问）。
+- 搜索分四类：歌曲 / 专辑 / 艺人 / 歌单；结果长按可喜欢、加歌单、下载、拉黑。
+- 最近播放（最近 20 首）、黑名单（单曲/艺人，自动切歌跳过）、设置页显示当前音源。
+- Spotify 登录仍需自己填 Client ID：首页和设置页写了三步中文说明，不填也能用上面全部功能。
 
 ## v0.2.0 更新（2026-12-17）
 
@@ -16,14 +27,25 @@ hit on iPhone deliberately designed out (see "Lessons from Spotube" below).
 
 ## What it does
 
-- **Home**: Demo tracks (play with no login), Made For You playlists
-  (Discover Weekly / Daily Mix / Release Radar) and Liked Songs from your
-  Spotify account.
-- **Search**: Spotify search when signed in, free-source (Piped) search
-  when not.
+- **Home**: Demo tracks (play with no login — 9 SoundHelix tracks now),
+  Made For You playlists (Discover Weekly / Daily Mix / Release Radar),
+  Liked Songs from your Spotify account, Recently Played, Hot Playlists.
+- **Browse**: Hot playlists and genre categories (tap a genre to search it
+  via the free audio source, no login needed).
+- **My Music (Library)**: local playlists (create / rename / delete /
+  add tracks), artists, albums, songs, liked songs, downloads — all
+  persisted locally, no login needed.
+- **Search**: four filters — songs / albums / artists / playlists.
+  Spotify search when signed in, free-source (Piped) search when not.
+  Long-press any result to like it, add it to a playlist, download it
+  or blacklist it.
 - **Player**: Apple Music-style mini-player → full player with
   matched-geometry zoom transition, blurred album-art background, scrubber,
-  shuffle / repeat, queue list, background audio + lock-screen controls.
+  shuffle / repeat, queue list (swipe to delete), sleep timer, like button
+  and a "..." menu (like / add to playlist / share / download / sleep
+  timer / blacklist), background audio + lock-screen controls.
+- **Downloads**: download the resolved audio file; downloaded tracks play
+  from local storage first, offline, and are listed with size in My Music.
 - **Lyrics**: LRCLIB synced LRC, current line highlighted + centered,
   tap a line to seek, ±0.5s sync offset adjustment (Settings).
 - **Audio chain** (in order): demo direct URL → **Piped** → **YouTube

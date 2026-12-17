@@ -66,7 +66,7 @@ final class GlassMusicTests: XCTestCase {
         XCTAssertFalse(track.explicit)
         let appTrack = track.asTrack()
         XCTAssertEqual(appTrack.displayTitle, "Test Song")
-        XCTAssertEqual(appTrack.displayArtist, "Unknown Artist")
+        XCTAssertEqual(appTrack.displayArtist, "未知艺人")
         XCTAssertNil(appTrack.artworkURL)
     }
 
@@ -93,7 +93,7 @@ final class GlassMusicTests: XCTestCase {
         let json = "{}"
         let track = try JSONDecoder().decode(SpotifyTrack.self, from: Data(json.utf8))
         XCTAssertEqual(track.id, "")
-        XCTAssertEqual(track.asTrack().displayTitle, "Unknown Track")
+        XCTAssertEqual(track.asTrack().displayTitle, "未知歌曲")
     }
 
     // MARK: LRC parser
@@ -176,7 +176,7 @@ final class GlassMusicTests: XCTestCase {
     // MARK: Demo library
 
     func testDemoTracksExistAndHaveAudioURLs() throws {
-        XCTAssertEqual(DemoLibrary.tracks.count, 3)
+        XCTAssertEqual(DemoLibrary.tracks.count, 9)
         for track in DemoLibrary.tracks {
             XCTAssertFalse(track.title.isEmpty)
             XCTAssertNotNil(track.directAudioURL)

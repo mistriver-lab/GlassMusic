@@ -83,6 +83,7 @@ extension TimeInterval {
 struct HomeView: View {
     @EnvironmentObject private var player: AudioPlayerManager
     @EnvironmentObject private var spotify: SpotifyService
+    @EnvironmentObject private var library: LibraryStore
     @Environment(\.openURL) private var openURL
 
     @State private var madeForYou: [SpotifyPlaylist] = []
@@ -91,6 +92,7 @@ struct HomeView: View {
     @State private var expandedPlaylist: SpotifyPlaylist?
     @State private var expandedTracks: [Track] = []
     @State private var isLoadingPlaylist = false
+    @State private var openedLocalPlaylist: LocalPlaylist?
 
     var body: some View {
         NavigationStack {
@@ -100,7 +102,9 @@ struct HomeView: View {
                     if !spotify.isLoggedIn {
                         loginCard
                     }
+                    recentSection
                     madeForYouSection
+                    hotPlaylistsSection
                     likedSection
                     demoSection
                 }
@@ -111,6 +115,9 @@ struct HomeView: View {
             .refreshable { await load() }
             .sheet(item: $expandedPlaylist) { playlist in
                 PlaylistSheet(playlist: playlist, tracks: expandedTracks, isLoading: isLoadingPlaylist)
+            }
+            .sheet(item: $openedLocalPlaylist) { playlist in
+                LocalPlaylistSheet(playlist: playlist)
             }
         }
     }
@@ -159,9 +166,23 @@ struct HomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
             } else {
-                Text("请先设置 Spotify Client ID，详见 README.md。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("现在还登不上 Spotify，需要先填 Client ID，三步：")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("1. 打开 Spotify for Developers，创建一个 App")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("2. 把回调地址填成 glassmusic://spotify-callback")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("3. 把 Client ID 填进 SpotifyService.swift 的 SpotifyConfig.clientID，重新编译安装")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("不填也能用：下面 9 首演示歌曲、搜索、下载、歌单都不需要登录。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .padding()
@@ -208,20 +229,125 @@ struct HomeView: View {
         }
     }
 
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("最近播放")
+                    .font(.headline)
+                Spacer()
+                if !library.recentTracks.isEmpty {
+                    Button("清空") { library.clearRecent() }
+                        .font(.subheadline)
+                        .foregroundStyle(Color.appleMusicPink)
+                }
+            }
+            .padding(.horizontal)
+            if library.recentTracks.isEmpty {
+                Text("播过的歌会出现在这里。")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(library.recentTracks.prefix(10)) { track in
+                            Button {
+                                Task { await player.play(track: track, in: library.recentTracks) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    ArtworkView(url: track.artworkURL, size: 140)
+                                    Text(track.displayTitle)
+                                        .font(.subheadline.bold())
+                                        .lineLimit(1)
+                                        .frame(width: 140, alignment: .leading)
+                                    Text(track.displayArtist)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .frame(width: 140, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+        }
+    }
+
+    private var hotPlaylistsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("热门歌单")
+                .font(.headline)
+                .padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(DemoLibrary.featuredPlaylists) { playlist in
+                        Button {
+                            openedLocalPlaylist = playlist
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ZStack {
+                                    LinearGradient(
+                                        colors: [.blue, .purple],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                    Image(systemName: "music.note")
+                                        .font(.largeTitle)
+                                        .foregroundStyle(Color.white)
+                                }
+                                .frame(width: 140, height: 140)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                Text(playlist.name)
+                                    .font(.subheadline.bold())
+                                    .lineLimit(1)
+                                    .frame(width: 140, alignment: .leading)
+                                Text("\(playlist.tracks.count) 首歌曲")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+            }
+        }
+    }
+
     private var likedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("喜欢的歌曲")
                 .font(.headline)
                 .padding(.horizontal)
-            if liked.isEmpty {
-                Text(spotify.isLoggedIn ? "还没有喜欢的歌曲，或加载失败。" : "登录 Spotify 后，这里会显示你喜欢的歌曲。")
+            if spotify.isLoggedIn {
+                if liked.isEmpty {
+                    Text("还没有喜欢的歌曲，或加载失败。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                } else {
+                    ForEach(liked.prefix(10)) { track in
+                        Button {
+                            Task { await player.play(track: track, in: liked) }
+                        } label: {
+                            TrackRow(track: track)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal)
+                    }
+                }
+            } else if library.likedTracks.isEmpty {
+                Text("在播放器点爱心，或长按一首歌选「喜欢」，喜欢的歌会出现在这里，也会同步进「我的音乐」。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal)
             } else {
-                ForEach(liked.prefix(10)) { track in
+                ForEach(library.likedTracks.prefix(10)) { track in
                     Button {
-                        Task { await player.play(track: track, in: liked) }
+                        Task { await player.play(track: track, in: library.likedTracks) }
                     } label: {
                         TrackRow(track: track)
                     }

@@ -261,10 +261,45 @@ final class SpotifyService: ObservableObject {
         }
     }
 
+    /// 一次搜全四类（搜索页的 歌曲 / 专辑 / 艺人 / 歌单 四个筛选项）。
+    func searchAll(_ query: String) async -> (tracks: [Track], albums: [SpotifyAlbum], artists: [SpotifyArtist], playlists: [SpotifyPlaylist]) {
+        guard let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return ([], [], [], []) }
+        do {
+            let result: SpotifySearchAllResponse = try await authorizedGET("/search?q=\(encoded)&type=track,album,artist,playlist&limit=10")
+            return (
+                (result.tracks?.items ?? []).map { $0.asTrack() },
+                result.albums?.items ?? [],
+                result.artists?.items ?? [],
+                result.playlists?.items ?? []
+            )
+        } catch {
+            return ([], [], [], [])
+        }
+    }
+
+    /// 专辑里的歌（专辑页点开后播）。
+    func fetchAlbumTracks(_ albumID: String) async -> [Track] {
+        do {
+            let page: SpotifyPaging<SpotifyTrack> = try await authorizedGET("/albums/\(albumID)/tracks?limit=50")
+            return (page.items ?? []).map { $0.asTrack() }
+        } catch {
+            return []
+        }
+    }
+
+    /// 艺人的专辑（艺人页点开后列）。
+    func fetchArtistAlbums(_ artistID: String) async -> [SpotifyAlbum] {
+        do {
+            let page: SpotifyPaging<SpotifyAlbum> = try await authorizedGET("/artists/\(artistID)/albums?limit=20&include_groups=album,single")
+            return page.items ?? []
+        } catch {
+            return []
+        }
+    }
+
     // MARK: - PKCE helpers
 
-    private static func randomVerifier() -> String {
-        var bytes = [UInt8](repeating: 0, count: 48)
+    private static func randomVerifier() -> String {        var bytes = [UInt8](repeating: 0, count: 48)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         return Data(bytes).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")
@@ -280,3 +315,23 @@ final class SpotifyService: ObservableObject {
             .replacingOccurrences(of: "=", with: "")
     }
 }
+
+// MARK: - Search-all response (歌曲 / 专辑 / 艺人 / 歌单 四类一次返回)
+
+struct SpotifySearchAllResponse: Decodable {
+    var tracks: SpotifyPaging<SpotifyTrack>?
+    var albums: SpotifyPaging<SpotifyAlbum>?
+    var artists: SpotifyPaging<SpotifyArtist>?
+    var playlists: SpotifyPaging<SpotifyPlaylist>?
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tracks = try c.decodeIfPresent(SpotifyPaging<SpotifyTrack>.self, forKey: .tracks)
+        albums = try c.decodeIfPresent(SpotifyPaging<SpotifyAlbum>.self, forKey: .albums)
+        artists = try c.decodeIfPresent(SpotifyPaging<SpotifyArtist>.self, forKey: .artists)
+        playlists = try c.decodeIfPresent(SpotifyPaging<SpotifyPlaylist>.self, forKey: .playlists)
+    }
+    enum CodingKeys: String, CodingKey { case tracks, albums, artists, playlists }
+}
+
+extension SpotifyAlbum: Identifiable {}
+extension SpotifyArtist: Identifiable {}

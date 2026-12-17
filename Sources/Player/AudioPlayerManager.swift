@@ -28,6 +28,15 @@ final class AudioPlayerManager: ObservableObject {
     @Published private(set) var isResolving = false
     @Published private(set) var resolveError: String?
     @Published private(set) var resolvedSource: AudioService.ResolvedSource?
+    /// 最近一次解析到的可播放地址（下载用；本地文件时就是本地地址）。
+    @Published private(set) var lastResolvedURL: URL?
+    /// 睡眠定时结束时间（nil = 未开启），界面用 TimelineView 轮询算剩余时间。
+    @Published private(set) var sleepEndsAt: Date?
+    /// 开始播放一首歌时回调（ContentView 接去记「最近播放」）。
+    var onTrackStarted: ((Track) -> Void)?
+    /// 自动切歌时是否跳过该曲（ContentView 接黑名单）。
+    var isTrackBlocked: ((Track) -> Bool)?
+
     /// 从 AVAsset 读到的真实时长（流式 MP3 的 item.duration 一开始常为不定值）。
     @Published private(set) var assetDuration: TimeInterval = 0
     @Published private(set) var lyricLines: [LyricLine] = []
@@ -40,6 +49,7 @@ final class AudioPlayerManager: ObservableObject {
 
     private let player = AVPlayer()
     private var finishObserver: NSObjectProtocol?
+    private var sleepTimer: Timer?
 
     init() {
         do {
@@ -103,9 +113,21 @@ final class AudioPlayerManager: ObservableObject {
             }
             currentIndex = nextIndex
         } else {
-            currentIndex = (currentIndex + 1) % queue.count
+            currentIndex = nextPlayableIndex(after: currentIndex)
         }
         Task { await loadCurrent() }
+    }
+
+    /// 顺序播放时跳过黑名单里的歌（最多绕队列一圈，避免死循环）。
+    private func nextPlayableIndex(after index: Int) -> Int {
+        guard !queue.isEmpty else { return index }
+        var candidate = (index + 1) % queue.count
+        var tried = 0
+        while tried < queue.count, let blocked = isTrackBlocked, blocked(queue[candidate]) {
+            candidate = (candidate + 1) % queue.count
+            tried += 1
+        }
+        return candidate
     }
 
     func previous() {
@@ -116,6 +138,47 @@ final class AudioPlayerManager: ObservableObject {
         }
         currentIndex = currentIndex == 0 ? queue.count - 1 : currentIndex - 1
         Task { await loadCurrent() }
+    }
+
+    /// 从播放队列里删歌（队列页左滑删除）。删的是正在播的那首就播下一首。
+    func removeFromQueue(at offsets: IndexSet) {
+        guard !queue.isEmpty else { return }
+        let removedCurrent = offsets.contains(currentIndex)
+        let removedBefore = offsets.filter { $0 < currentIndex }.count
+        queue.remove(atOffsets: offsets)
+        if queue.isEmpty {
+            player.pause()
+            isPlaying = false
+            currentTrack = nil
+            updateNowPlaying()
+            return
+        }
+        if removedCurrent {
+            currentIndex = min(currentIndex, queue.count - 1)
+            Task { await loadCurrent() }
+        } else {
+            currentIndex = max(currentIndex - removedBefore, 0)
+        }
+    }
+
+    // MARK: - Sleep timer （睡眠定时，到点暂停）
+
+    func setSleepTimer(minutes: Int?) {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        guard let minutes, minutes > 0 else {
+            sleepEndsAt = nil
+            return
+        }
+        sleepEndsAt = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(minutes * 60), repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.player.pause()
+                self?.isPlaying = false
+                self?.sleepEndsAt = nil
+                self?.updateNowPlaying()
+            }
+        }
     }
 
     func seek(to seconds: TimeInterval) {
@@ -146,22 +209,34 @@ final class AudioPlayerManager: ObservableObject {
         currentTrack = track
         resolveError = nil
         resolvedSource = nil
+        lastResolvedURL = nil
         assetDuration = 0
         lyricLines = []
         lyricsSynced = false
         isResolving = true
+        onTrackStarted?(track)
 
         // Lyrics load in parallel with audio resolution.
         let lyricsTask = Task { await LyricsService.fetch(for: track) }
 
-        guard let resolved = await AudioService.resolve(track) else {
+        // 已下载的歌先播本地文件，离线也能播；没有才走免费音源解析。
+        let url: URL
+        let source: AudioService.ResolvedSource
+        if let local = DownloadManager.localFileURL(for: track) {
+            url = local
+            source = .local
+        } else if let resolved = await AudioService.resolve(track) {
+            url = resolved.url
+            source = resolved.source
+        } else {
             isResolving = false
             isPlaying = false
             resolveError = "无法播放“\(track.displayTitle)”——所有音源都失败了（Piped / YouTube / NetEase），请检查代理后重试。"
             return
         }
-        resolvedSource = resolved.source
-        let item = AVPlayerItem(url: resolved.url)
+        resolvedSource = source
+        lastResolvedURL = url
+        let item = AVPlayerItem(url: url)
         if let observer = finishObserver {
             NotificationCenter.default.removeObserver(observer)
         }

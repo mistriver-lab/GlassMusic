@@ -77,9 +77,12 @@ struct FullPlayerView: View {
     let namespace: Namespace.ID
     let onCollapse: () -> Void
     @EnvironmentObject private var player: AudioPlayerManager
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var downloads: DownloadManager
 
     @State private var showLyrics = false
     @State private var showQueue = false
+    @State private var showAddSheet = false
 
     var body: some View {
         GeometryReader { geo in
@@ -129,6 +132,11 @@ struct FullPlayerView: View {
                 }
                 .sheet(isPresented: $showQueue) {
                     QueueSheet()
+                }
+                .sheet(isPresented: $showAddSheet) {
+                    if let track = player.currentTrack {
+                        AddToPlaylistSheet(track: track)
+                    }
                 }
             }
         }
@@ -181,7 +189,7 @@ struct FullPlayerView: View {
         .shadow(color: Color.black.opacity(0.5), radius: 24, x: 0, y: 8)
     }
 
-    // MARK: Title / artist — 左对齐，右侧 "…" 按钮
+    // MARK: Title / artist — 左对齐，右侧喜欢 + "…" 菜单
 
     private var titleRow: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -196,14 +204,45 @@ struct FullPlayerView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button {
-                // 歌曲更多操作（后续接分享 / 加入歌单等），先占位。
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.title3)
-                    .foregroundStyle(Color.white)
+            if let track = player.currentTrack {
+                Button {
+                    library.toggleLike(track)
+                } label: {
+                    Image(systemName: library.isLiked(track) ? "heart.fill" : "heart")
+                        .font(.title3)
+                        .foregroundStyle(library.isLiked(track) ? Color.appleMusicPink : Color.white)
+                }
+                Menu {
+                    TrackMenuButtons(track: track) {
+                        showAddSheet = true
+                    }
+                    ShareLink(
+                        item: "\(track.displayTitle) - \(track.displayArtist)",
+                        subject: Text(track.displayTitle),
+                        message: Text("在 GlassMusic 里听 \(track.displayTitle)")
+                    ) {
+                        Label("分享", systemImage: "square.and.arrow.up")
+                    }
+                    Menu(sleepTimerLabel) {
+                        Button("关闭") { player.setSleepTimer(minutes: nil) }
+                        ForEach([15, 30, 60], id: \.self) { minutes in
+                            Button("\(minutes) 分钟") { player.setSleepTimer(minutes: minutes) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.title3)
+                        .foregroundStyle(Color.white)
+                }
             }
         }
+    }
+
+    private var sleepTimerLabel: String {
+        guard let endsAt = player.sleepEndsAt else { return "睡眠定时" }
+        let remaining = max(endsAt.timeIntervalSinceNow, 0)
+        let total = Int(remaining)
+        return "睡眠定时（还剩 \(total / 60):\(String(format: "%02d", total % 60))）"
     }
 
     // MARK: Progress — 已播时间在左，剩余时间带减号在右
@@ -248,6 +287,16 @@ struct FullPlayerView: View {
                 Text(error)
                     .font(.footnote)
                     .foregroundStyle(Color.appleMusicPink)
+                    .multilineTextAlignment(.center)
+            } else if let error = downloads.downloadError {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(Color.appleMusicPink)
+                    .multilineTextAlignment(.center)
+            } else if let notice = downloads.downloadNotice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(Color.white.opacity(0.8))
                     .multilineTextAlignment(.center)
             }
         }
@@ -365,20 +414,25 @@ private struct QueueSheet: View {
 
     var body: some View {
         NavigationStack {
-            List(player.queue) { track in
-                Button {
-                    Task {
-                        await player.play(track: track, in: player.queue)
-                        dismiss()
-                    }
-                } label: {
-                    HStack {
-                        TrackRow(track: track)
-                        if track.id == player.currentTrack?.id {
-                            Image(systemName: "waveform")
-                                .foregroundStyle(Color.appleMusicPink)
+            List {
+                ForEach(player.queue) { track in
+                    Button {
+                        Task {
+                            await player.play(track: track, in: player.queue)
+                            dismiss()
+                        }
+                    } label: {
+                        HStack {
+                            TrackRow(track: track)
+                            if track.id == player.currentTrack?.id {
+                                Image(systemName: "waveform")
+                                    .foregroundStyle(Color.appleMusicPink)
+                            }
                         }
                     }
+                }
+                .onDelete { offsets in
+                    player.removeFromQueue(at: offsets)
                 }
             }
             .listStyle(.plain)
