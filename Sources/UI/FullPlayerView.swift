@@ -145,7 +145,7 @@ struct FullPlayerView: View {
                     }
 
                     if player.isResolving {
-                        ProgressView("Resolving audioâ€?)
+                        ProgressView("Resolving audioâ€¦")
                     }
                     if let error = player.resolveError {
                         Text(error)
@@ -165,7 +165,7 @@ struct FullPlayerView: View {
                         } label: {
                             Image(systemName: "shuffle")
                                 .font(.title3)
-                                .foregroundStyle(player.shuffleEnabled ? Color.accentColor : .primary)
+                                .foregroundStyle(player.shuffleEnabled ? Color.accentColor : Color.primary)
                         }
                         Button { player.previous() } label: {
                             Image(systemName: "backward.fill")
@@ -184,7 +184,7 @@ struct FullPlayerView: View {
                         Button { player.cycleRepeat() } label: {
                             Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                                 .font(.title3)
-                                .foregroundStyle(player.repeatMode == .off ? .primary : Color.accentColor)
+                                .foregroundStyle(player.repeatMode == .off ? Color.primary : Color.accentColor)
                         }
                     }
 
